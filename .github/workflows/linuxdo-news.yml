@@ -1,0 +1,45 @@
+name: Linux.do News Push
+
+on:
+  schedule:
+    # 每 6 小时执行一次（UTC 时间）
+    # 对应北京时间：02:00, 08:00, 14:00, 20:00
+    - cron: '0 */6 * * *'
+
+  workflow_dispatch:  # 支持手动触发
+
+jobs:
+  push-news:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0  # 获取完整历史，用于 git push
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run bot
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          LINUXDO_CATEGORY: ${{ vars.LINUXDO_CATEGORY || '前沿快讯' }}
+          REQUEST_INTERVAL: ${{ vars.REQUEST_INTERVAL || '3' }}
+          LOG_LEVEL: ${{ vars.LOG_LEVEL || 'INFO' }}
+        run: python main.py
+
+      - name: Commit updated data
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/sent_topics.json || true
+          git add linuxdo_bot.log || true
+          git diff --quiet && git diff --staged --quiet || (git commit -m "🤖 Update sent topics - $(date +'%Y-%m-%d %H:%M:%S')" && git push)
